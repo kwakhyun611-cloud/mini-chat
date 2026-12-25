@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#075e54" />
+  <title>Mini Chat</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: Arial, sans-serif;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #e5ddd5;
+    }
+    #header {
+      background: #075e54;
+      color: white;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #header h2 {
+      font-size: 18px;
+    }
+    #status-text {
+      font-size: 11px;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+    #name-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .message {
+      max-width: 78%;
+      padding: 8px 12px;
+      border-radius: 10px;
+      word-wrap: break-word;
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+    }
+    .me {
+      background: #dcf8c6;
+      align-self: flex-end;
+    }
+    .friend {
+      background: #ffffff;
+      align-self: flex-start;
+    }
+    .sender-name {
+      display: block;
+      font-size: 11px;
+      font-weight: bold;
+      color: #075e54;
+      margin-bottom: 3px;
+    }
+    .time {
+      display: block;
+      font-size: 10px;
+      color: #666;
+      text-align: right;
+      margin-top: 4px;
+    }
+    #input-area {
+      background: #f0f2f5;
+      padding: 8px 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    #message-input {
+      flex: 1;
+      padding: 12px 14px;
+      border: 1px solid #ccc;
+      border-radius: 24px;
+      font-size: 16px;
+    }
+    #send-btn {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 24px;
+      background: #25d366;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    #send-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    #lock-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      color: white;
+      padding: 24px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 100;
+    }
+    #lock-card {
+      background: white;
+      color: #222;
+      max-width: 320px;
+      width: 100%;
+      padding: 24px;
+      border-radius: 14px;
+    }
+    #lock-card h3 {
+      margin-bottom: 10px;
+      color: #075e54;
+    }
+    #lock-card p {
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+    #pay-btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #25d366;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      text-decoration: none;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    #user-id-note {
+      font-size: 12px;
+      color: #555;
+      margin-bottom: 0;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div>
+      <h2>Mini Chat</h2>
+      <div id="status-text">Connecting...</div>
+    </div>
+    <button id="name-btn" type="button">Name</button>
+  </div>
+
+  <div id="messages"></div>
+
+  <div id="input-area">
+    <input id="message-input" type="text" placeholder="Type a message..." />
+    <button id="send-btn" type="button">Send</button>
+  </div>
+
+  <div id="lock-screen">
+    <div id="lock-card">
+      <h3>Upgrade to Premium</h3>
+      <p id="lock-message"></p>
+      <a id="pay-btn" href="upi://pay?pa=9420102428@fam&am=20">Pay ₹20 via UPI</a>
+      <p id="user-id-note"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      query,
+      orderBy,
+      onSnapshot,
+      serverTimestamp,
+      doc,
+      getDoc,
+      setDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDiRHALUqH4JvYFIeaTOldk2yugLpoDbT4",
+      authDomain: "mini-chat-5b66d.firebaseapp.com",
+      projectId: "mini-chat-5b66d",
+      storageBucket: "mini-chat-5b66d.firebasestorage.app",
+      messagingSenderId: "142495409967",
+      appId: "1:142495409967:web:8ca53d6e2f3e6ef852e3da"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const input = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const nameBtn = document.getElementById("name-btn");
+    const messagesBox = document.getElementById("messages");
+    const statusText = document.getElementById("status-text");
+    const lockScreen = document.getElementById("lock-screen");
+    const lockMessage = document.getElementById("lock-message");
+    const userIdNote = document.getElementById("user-id-note");
+
+    const FREE_DAYS = 20;
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    const USER_ID_KEY = "mini_chat_user_id";
+    const USER_NAME_KEY = "mini_chat_user_name";
+
+    // Unique ID created once per device
+    let userId = localStorage.getItem(USER_ID_KEY);
+    if (!userId) {
+      userId = "user_" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(USER_ID_KEY, userId);
+    }
+
+    // Display name saved locally (can be changed anytime)
+    let userName = localStorage.getItem(USER_NAME_KEY) || "";
+    function updateNameButton() {
+      nameBtn.textContent = userName ? userName : "Set Name";
+    }
+    function askForName() {
+      const entered = prompt("Enter your name for Mini Chat:", userName || "");
+      if (entered !== null && entered.trim() !== "") {
+        userName = entered.trim().slice(0, 24);
+        localStorage.setItem(USER_NAME_KEY, userName);
+        updateNameButton();
+      }
+    }
+    if (!userName) {
+      userName = "Guest-" + userId.slice(-4);
+    }
+    updateNameButton();
+    nameBtn.addEventListener("click", askForName);
+
+    const userRef = doc(db, "users", userId);
+    let trial = { startStamp: getTodayStamp(), lockedMonth: null, premiumMonth: null };
+
+    function getTodayStamp() {
+      const now = new Date();
+      return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+
+    function getCurrentMonth() {
+      const now = new Date();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      return now.getFullYear() + "-" + month;
+    }
+
+    function getNextMonthFirstDate() {
+      const now = new Date();
+      const nextFirst = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      return nextFirst.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      });
+    }
+
+    function getDaysLeft() {
+      const daysPassed = Math.floor((getTodayStamp() - trial.startStamp) / MS_PER_DAY);
+      return FREE_DAYS - daysPassed;
+    }
+
+    function isPremiumThisMonth() {
+      return trial.premiumMonth === getCurrentMonth();
+    }
+
+    function isLocked() {
+      return !isPremiumThisMonth() && getDaysLeft() <= 0;
+    }
+
+    function updateLockUI() {
+      if (isPremiumThisMonth()) {
+        statusText.textContent = "Premium active this month";
+        lockScreen.style.display = "none";
+        input.disabled = false;
+        sendBtn.disabled = false;
+        return;
+      }
+
+      const daysLeft = getDaysLeft();
+      if (daysLeft <= 0) {
+        if (!trial.lockedMonth) {
+          trial.lockedMonth = getCurrentMonth();
+          setDoc(userRef, trial, { merge: true }).catch(() => {});
+        }
+        statusText.textContent = "Free 20 days ended";
+        lockMessage.textContent =
+          "Your 20 free days are over. Pay ₹20 for Premium to keep using the app, or come back on " +
+          getNextMonthFirstDate() +
+          ".";
+        userIdNote.textContent = "Your ID: " + userId + " (share this after paying)";
+        lockScreen.style.display = "flex";
+        input.disabled = true;
+        sendBtn.disabled = true;
+      } else {
+        statusText.textContent =
+          daysLeft + " free day" + (daysLeft === 1 ? "" : "s") + " left";
+        lockScreen.style.display = "none";
+        input.disabled = false;
+        sendBtn.disabled = false;
+      }
+    }
+
+    async function initUserTrial() {
+      try {
+        const currentMonth = getCurrentMonth();
+        const snap = await getDoc(userRef);
+
+        if (!snap.exists()) {
+          await setDoc(userRef, trial);
+        } else {
+          const saved = snap.data();
+          if (
+            (saved.lockedMonth && currentMonth > saved.lockedMonth) ||
+            (saved.premiumMonth && currentMonth > saved.premiumMonth)
+          ) {
+            trial = { startStamp: getTodayStamp(), lockedMonth: null, premiumMonth: null };
+            await setDoc(userRef, trial);
+          } else {
+            trial = saved;
+          }
+        }
+
+        updateLockUI();
+
+        onSnapshot(userRef, (liveSnap) => {
+          if (liveSnap.exists()) {
+            trial = liveSnap.data();
+            updateLockUI();
+          }
+        });
+      } catch (err) {
+        statusText.textContent = "Offline / check Firestore setup";
+        console.error(err);
+      }
+    }
+
+    function renderMessage(msg) {
+      const isMe = msg.userId === userId;
+      const bubble = document.createElement("div");
+      bubble.className = "message " + (isMe ? "me" : "friend");
+
+      if (!isMe && msg.senderName) {
+        const senderEl = document.createElement("span");
+        senderEl.className = "sender-name";
+        senderEl.textContent = msg.senderName;
+        bubble.appendChild(senderEl);
+      }
+
+      const body = document.createElement("span");
+      body.textContent = msg.text;
+      bubble.appendChild(body);
+
+      const time = document.createElement("span");
+      time.className = "time";
+      time.textContent = msg.time || "";
+      bubble.appendChild(time);
+
+      messagesBox.appendChild(bubble);
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+    }
+
+    const messagesQuery = query(collection(db, "messages"), orderBy("createdAt", "asc"));
+    onSnapshot(
+      messagesQuery,
+      (snapshot) => {
+        messagesBox.innerHTML = "";
+        snapshot.forEach((docSnap) => renderMessage(docSnap.data()));
+      },
+      (err) => {
+        statusText.textContent = "Cannot load messages (check Firestore rules)";
+        console.error(err);
+      }
+    );
+
+    async function sendMessage() {
+      if (isLocked()) {
+        updateLockUI();
+        return;
+      }
+
+      const text = input.value.trim();
+      if (text === "") return;
+
+      const nowTime = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+
+      input.value = "";
+      try {
+        await addDoc(collection(db, "messages"), {
+          text: text,
+          userId: userId,
+          senderName: userName,
+          time: nowTime,
+          createdAt: serverTimestamp()
+        });
+      } catch (err) {
+        alert("Could not send message. Check your internet or Firestore rules.");
+        console.error(err);
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    initUserTrial();
+  </script>
+</body>
+</html>
